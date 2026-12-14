@@ -259,6 +259,18 @@ the secret `SLICERWEB_APP_KEY`, or a token as `SLICERWEB_APP_TOKEN`); `runtimeRe
 `runtime` name another release; `RUNTIME_TOKEN` is a secret for reading a release of another private
 repository; `sampleData: false` leaves the sample data out.
 
+**Download proxy.** A site of static files cannot read files of servers that refuse cross-origin
+requests - GitHub release assets, for example - so a `?url=` link to such a file loads only through
+a download proxy ([download-proxy/worker.js](../download-proxy/worker.js), see the
+[readme](../README.md)). Its address comes from the `downloadProxy` input, or else from the
+repository variable `SLICERWEB_DOWNLOAD_PROXY` of the application's repository: the workflow of
+SlicerWeb runs with the variables of the repository that calls it, not with those of SlicerWeb.
+Without either, the site is built with no proxy and says so when such a file is asked for.
+Slicer/slicerweb-app has it set to `https://slicerweb-download.andras-lasso.workers.dev/?url=`. That
+Worker serves only pages of the sites in its `ALLOWED_ORIGINS` (`https://slicer.github.io`): a site
+at another address needs its address added there (`DOWNLOAD_PROXY_ORIGINS` of
+`scripts/publish_download_proxy.py`), or a Worker of its own.
+
 **Who can open the site.** A private repository keeps the files private, but GitHub Pages of a
 private repository is public unless the organization is on GitHub Enterprise Cloud, where Pages can
 be restricted to the organization's members. Without Enterprise Cloud, do not turn on Pages for

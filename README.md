@@ -151,8 +151,11 @@ Other files of such servers - any URL a user loads - are fetched through a downl
 Cloudflare Worker, [download-proxy/worker.js](download-proxy/worker.js), that only pages of the
 allowed sites may use and that passes files on without keeping them. It is published with
 `python scripts/publish_download_proxy.py --settings <folder with the Cloudflare settings>`, and
-the site is built with its address from the repository variable `SLICERWEB_DOWNLOAD_PROXY`
-(`VITE_DOWNLOAD_PROXY`; without one, `0`: no proxy, which the site says plainly instead of trying).
+the site is built with its address from the variable `SLICERWEB_DOWNLOAD_PROXY` of the repository
+that starts the publish (`VITE_DOWNLOAD_PROXY`; without one, `0`: no proxy, which the site says
+plainly instead of trying). Both repositories start it, so both have the variable: this one when
+`web/` changes, Slicer/slicerweb-app on `slicerweb.py deploy` (see
+[docs/extensions.md](docs/extensions.md), on the repository of an application).
 Servers that allow cross-origin requests are read directly, never through the proxy.
 
 Keeping those builds in a branch here would mean carrying every one of them in this repository's

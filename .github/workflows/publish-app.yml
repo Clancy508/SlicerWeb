@@ -103,7 +103,9 @@ env:
   # servers that refuse cross-origin requests are fetched through the one given here - a Cloudflare
   # Worker, download-proxy/worker.js, published with scripts/publish_download_proxy.py - and where
   # none is given, through none ("0"), as asking for one that is not there would turn a clear
-  # failure into a confusing one. The development server keeps its own proxy.
+  # failure into a confusing one. The development server keeps its own proxy. Where an application's
+  # repository calls this workflow, `vars` are that repository's: each repository that starts a
+  # publish needs the variable SLICERWEB_DOWNLOAD_PROXY of its own (docs/extensions.md).
   VITE_DOWNLOAD_PROXY: ${{ inputs.downloadProxy || vars.SLICERWEB_DOWNLOAD_PROXY || '0' }}
 
 jobs:
