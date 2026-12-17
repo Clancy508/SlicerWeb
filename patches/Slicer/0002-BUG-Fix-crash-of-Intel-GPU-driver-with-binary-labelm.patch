@@ -1,0 +1,61 @@
+From 533ed7d4e4c68bf9dcfc9751f5e88dcbfd2a1d84 Mon Sep 17 00:00:00 2001
+From: Andras Lasso <lasso@queensu.ca>
+Date: Thu, 17 Dec 2026 22:35:45 +0100
+Subject: [PATCH] BUG: Fix crash of Intel GPU driver with binary labelmap
+ segments in 3D
+
+The shader that marks the blocks of voxels near a surface (InterfaceBlockFS) left its three nested loops early, with
+"&& !found" in each loop condition. The Direct3D 11 driver of Intel GPUs (seen with Iris Xe, 31.0.101.1999) crashes with an
+access violation when the program is linked. In a web browser on Windows this takes down the GPU process: the WebGL
+context is lost, and lost again each time it is restored, until no view shows anything.
+
+The range of voxels is now clamped to the grid before the loops, which then run over all of it. The result is the same.
+The program links in about 30 ms on that driver.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+---
+ .../vtkSegmentationLabelmapSurfaceMapper.cxx  | 23 +++++++++----------
+ 1 file changed, 11 insertions(+), 12 deletions(-)
+
+diff --git a/Modules/Loadable/Segmentations/MRMLDM/vtkSegmentationLabelmapSurfaceMapper.cxx b/Modules/Loadable/Segmentations/MRMLDM/vtkSegmentationLabelmapSurfaceMapper.cxx
+index 816ddf9..e210819 100644
+--- a/Modules/Loadable/Segmentations/MRMLDM/vtkSegmentationLabelmapSurfaceMapper.cxx
++++ b/Modules/Loadable/Segmentations/MRMLDM/vtkSegmentationLabelmapSurfaceMapper.cxx
+@@ -613,23 +613,22 @@ void main()
+ {
+   ivec3 firstVoxel = currentVoxel() * blockSize;
+   ivec3 maxVoxel = ivec3(voxelGridDimensions + vec3(0.5)) - ivec3(1);
+-  bool found = false;
+-  for (int dz = -1; dz <= blockSize && !found; dz++)
+-  {
+-    for (int dy = -1; dy <= blockSize && !found; dy++)
++  // The loops have no other exit than their bounds: with "&& !found" in their conditions, the Direct3D driver of Intel
++  // GPUs crashed while the shader was built (in a web browser on Windows: the WebGL context was lost, nothing was shown).
++  ivec3 first = max(firstVoxel - ivec3(1), ivec3(0));
++  ivec3 last = min(firstVoxel + ivec3(blockSize), maxVoxel);
++  float nearInterface = 0.0;
++  for (int z = first.z; z <= last.z; z++)
++  {
++    for (int y = first.y; y <= last.y; y++)
+     {
+-      for (int dx = -1; dx <= blockSize && !found; dx++)
++      for (int x = first.x; x <= last.x; x++)
+       {
+-        ivec3 voxel = firstVoxel + ivec3(dx, dy, dz);
+-        if (any(lessThan(voxel, ivec3(0))) || any(greaterThan(voxel, maxVoxel)))
+-        {
+-          continue;
+-        }
+-        found = texelFetch(interfaceTexture, voxel, 0).a > 0.5;
++        nearInterface = max(nearInterface, texelFetch(interfaceTexture, ivec3(x, y, z), 0).a);
+       }
+     }
+   }
+-  gl_FragData[0] = vec4(found ? 1.0 : 0.0, 0.0, 0.0, 1.0);
++  gl_FragData[0] = vec4(nearInterface > 0.5 ? 1.0 : 0.0, 0.0, 0.0, 1.0);
+ }
+ )";
+ 
+-- 
+2.40.0.windows.1
+
