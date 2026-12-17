@@ -1,6 +1,7 @@
 """qMRML* and qSlicer* widgets (installed in the ``slicer`` namespace)."""
 
 import logging
+import weakref
 
 from . import dom
 from .core import property_value
@@ -58,9 +59,14 @@ class qMRMLNodeComboBox(_ElementWidget):
     # says nothing of them gets "Create new ..." and "Delete current node"); the selectors made for
     # other purposes turn them off, as their C++ classes do.
     _addRemoveByDefault = True
+    # Without a "None" entry, the desktop box selects a node as soon as it lists one (QComboBox
+    # makes the first row current when rows come into a list with none current); the selectors
+    # made for other purposes do not.
+    _selectsFirstNode = True
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._sceneObservation = None
         self._currentNodeID = None
         # The node itself, not only its ID: a scene that is cleared and filled again in one go (as
         # a module test's setUp does) gives the new node the ID of the one that was removed, and
@@ -130,7 +136,63 @@ class qMRMLNodeComboBox(_ElementWidget):
 
     def setMRMLScene(self, scene):
         super().setMRMLScene(scene)
+        self._observeScene(scene)
+        if scene is not None and self._selectsNodeNow():
+            nodes = scene.GetNodes()
+            for index in range(nodes.GetNumberOfItems()):
+                node = nodes.GetItemAsObject(index)
+                if self._lists(node):
+                    self.setCurrentNode(node)
+                    break
         self.mrmlSceneChanged.emit(scene)
+
+    def _observeScene(self, scene):
+        """Select a node the moment it is added, as the desktop box does: then, not when the page
+        has fetched the list. A module test clears the scene, loads its data and adds its own nodes
+        in one go, and a list fetched after that holds nodes added after the one the desktop
+        selects - SDFStent's centerline selector took the test's empty output model, and the module
+        then wrote it into the parameter node, over the centerline the test had set."""
+        import slicer
+        import vtk
+
+        self._unobserveScene()
+        if scene is None:
+            return
+        combo = weakref.ref(self)   # the scene must not keep a dropped widget alive
+
+        @vtk.calldata_type(vtk.VTK_OBJECT)
+        def onNodeAdded(caller, event, node):
+            comboBox = combo()
+            if comboBox is not None and node is not None and comboBox._selectsNodeNow() and comboBox._lists(node):
+                comboBox.setCurrentNode(node)
+
+        self._sceneObservation = (scene, scene.AddObserver(slicer.vtkMRMLScene.NodeAddedEvent, onNodeAdded))
+
+    def _unobserveScene(self):
+        if self._sceneObservation is not None:
+            scene, tag = self._sceneObservation
+            scene.RemoveObserver(tag)
+            self._sceneObservation = None
+
+    def _destroy(self):
+        self._unobserveScene()
+        super()._destroy()
+
+    def _selectsNodeNow(self):
+        """Whether a node that the box lists would become current: there is no "None" entry, and
+        no node is current (the one that was has left the scene, or none was ever chosen)."""
+        current = self._currentNodeObject
+        return self._selectsFirstNode and not self.noneEnabled and (current is None or current.GetScene() is None)
+
+    def _lists(self, node):
+        """Whether the box lists the node: one of its node types, not hidden from editors (unless
+        showHidden), with the attributes asked for, and not left out by ID."""
+        if node is None or not any(node.IsA(nodeType) for nodeType in self.nodeTypes):
+            return False
+        if node.GetID() in self._proxyModel.hiddenNodeIDs or (node.GetHideFromEditors() and not self.showHidden):
+            return False
+        return all(self._hasAttribute(node, filterType, name, value)
+                   for (filterType, name), value in self._attributeFilters.items())
 
     def addAttribute(self, nodeType, name, value=None):
         """Only list nodes with this attribute (e.g. the parameter nodes of one module)."""
@@ -162,18 +224,12 @@ class qMRMLNodeComboBox(_ElementWidget):
         those left out by ID (sortFilterProxyModel().hiddenNodeIDs)."""
         import slicer
 
-        hidden = set(self._proxyModel.hiddenNodeIDs)
         result, seen = [], set()
         for nodeType in self.nodeTypes:
             for node in slicer.util.getNodesByClass(nodeType):
-                nodeID = node.GetID()
-                if nodeID in seen or nodeID in hidden or (node.GetHideFromEditors() and not self.showHidden):
-                    continue
-                if not all(self._hasAttribute(node, filterType, name, value)
-                           for (filterType, name), value in self._attributeFilters.items()):
-                    continue
-                seen.add(nodeID)
-                result.append(node)
+                if node.GetID() not in seen and self._lists(node):
+                    seen.add(node.GetID())
+                    result.append(node)
         return result
 
     @staticmethod
@@ -231,6 +287,7 @@ class qMRMLCheckableNodeComboBox(qMRMLNodeComboBox):
     """
 
     _addRemoveByDefault = False
+    _selectsFirstNode = False   # its nodes are checked, none is current
     _events = dict(qMRMLNodeComboBox._events, checkedNodesChanged="_onCheckedNodesChanged")
     checkedNodesChanged = Signal("checkedNodesChanged()")
 
@@ -314,6 +371,7 @@ class qMRMLCheckableNodeComboBox(qMRMLNodeComboBox):
 
 class qMRMLSubjectHierarchyComboBox(qMRMLNodeComboBox):
     _addRemoveByDefault = False
+    _selectsFirstNode = False   # a tree of items, which selects none by itself
     currentItemChanged = Signal("currentItemChanged(vtkIdType)")
 
     def currentItem(self):

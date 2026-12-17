@@ -82,6 +82,22 @@ _selector.setCurrentNode(_wanted)
 _check("'start()' of a timer gets no arguments", _timer.isActive() and _timer.interval == 100000 or _timer.interval() == 100000)
 _timer.stop()
 
+# a selector without "None" selects the first node it lists as it is added, as on the desktop: a
+# module test that clears the scene, loads a curve and then adds a model of its own gets the curve
+_auto = slicer.qMRMLNodeComboBox()
+_auto.nodeTypes = ["vtkMRMLModelNode", "vtkMRMLMarkupsCurveNode"]
+_auto.noneEnabled = False
+_auto.setMRMLScene(slicer.mrmlScene)
+_autoChanges = []
+_auto.connect("currentNodeChanged(vtkMRMLNode*)", lambda node: _autoChanges.append(node.GetName() if node else None))
+for _round in range(2):
+    slicer.mrmlScene.Clear(0)
+    _curve = slicer.mrmlScene.AddNewNodeByClass("vtkMRMLMarkupsCurveNode", "curve %d" % _round)
+    _atOnce = _auto.currentNode()
+    slicer.mrmlScene.AddNewNodeByClass("vtkMRMLModelNode", "model %d" % _round)
+    _check("a selector without None selects the first node it lists as it is added (%s)" % ("first scene" if _round == 0 else "after a clear"),
+           _atOnce is _curve and _auto.currentNode() is _curve, _autoChanges)
+
 # urllib
 _info = urllib.request.urlopen(str(__import__("js").document.baseURI).split("?")[0] + "wheels/build-info.json", timeout=60)
 _check("urlopen reads a file of a site", "slicerweb" in json.loads(_info.read()) and _info.status == 200)
