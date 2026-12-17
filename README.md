@@ -162,8 +162,10 @@ Keeping those builds in a branch here would mean carrying every one of them in t
 history for ever, so the site is pushed to the branch `deploy/latest` of Slicer/slicerweb-app, as a
 single commit with no parent: it holds one build and no history.
 
-The wheels take hours to compile and no runner could build them, so they travel through a release
-(`runtime-latest` of Slicer/slicerweb-app), from a checkout of it:
+The wheels take hours to compile. To build the full runtime and all extensions in GitHub Actions,
+run **Build runtime** from the Actions tab. It uses `build.py` and publishes `wheels.zip` and
+`extensions.zip` to this repository's `runtime` release. The published application takes its
+runtime from its own `runtime-latest` release. A local build can be published from a checkout:
 
 ```sh
 cd C:/D/slicerweb-app
