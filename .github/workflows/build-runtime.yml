@@ -1,13 +1,14 @@
-name: Build runtime
+name: Build and publish container
 
 on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+  packages: write
 
 concurrency:
-  group: build-runtime
+  group: build-deployment-image
   cancel-in-progress: false
 
 jobs:
@@ -16,7 +17,6 @@ jobs:
     timeout-minutes: 360
     env:
       SW_DIST: ${{ github.workspace }}/dist
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
 
@@ -27,5 +27,52 @@ jobs:
       - name: Build runtime and all extensions
         run: python build.py --application examples/full all
 
-      - name: Publish runtime release
-        run: python scripts/publish_runtime.py --repository "$GITHUB_REPOSITORY" --tag runtime
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build application assets
+        working-directory: web
+        env:
+          SLICERWEB_WHEELS: ${{ github.workspace }}/dist/wheels
+          SLICERWEB_EXTENSIONS: ${{ github.workspace }}/dist/extensions
+          SLICERWEB_SAMPLE_DATA: ${{ github.workspace }}/dist/sample-data
+          SLICERWEB_APP_VERSION: ${{ github.sha }}
+          VITE_DOWNLOAD_PROXY: ${{ vars.SLICERWEB_DOWNLOAD_PROXY || '0' }}
+        run: |
+          npm ci
+          npm run fetch-sample-data
+          npm run build:app
+
+      - name: Prepare deployment image
+        run: |
+          cp docker/app.Dockerfile dist/app/Dockerfile
+          cp docker/app.dockerignore dist/app/.dockerignore
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=latest
+            type=sha,prefix=,format=short
+
+      - name: Build and publish deployment image
+        uses: docker/build-push-action@v6
+        with:
+          context: dist/app
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}

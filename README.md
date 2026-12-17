@@ -162,10 +162,20 @@ Keeping those builds in a branch here would mean carrying every one of them in t
 history for ever, so the site is pushed to the branch `deploy/latest` of Slicer/slicerweb-app, as a
 single commit with no parent: it holds one build and no history.
 
-The wheels take hours to compile. To build the full runtime and all extensions in GitHub Actions,
-run **Build runtime** from the Actions tab. It uses `build.py` and publishes `wheels.zip` and
-`extensions.zip` to this repository's `runtime` release. The published application takes its
-runtime from its own `runtime-latest` release. A local build can be published from a checkout:
+To build the full application and all extensions in GitHub Actions, run **Build and publish
+container** from the Actions tab. It uses `build.py`, packages the web application and runtime in an
+Nginx image, and publishes it to GitHub Container Registry as
+`ghcr.io/clancy508/slicerweb:latest` (and a commit-specific tag). Run it with:
+
+```sh
+docker run --rm -p 8080:80 ghcr.io/clancy508/slicerweb:latest
+```
+
+The package can be made public from its GitHub Packages settings. For downloads from servers that
+do not allow cross-origin requests, configure the repository variable `SLICERWEB_DOWNLOAD_PROXY`
+with the address of a download proxy before running the workflow.
+
+A local build can still be published from a checkout:
 
 ```sh
 cd C:/D/slicerweb-app
