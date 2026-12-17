@@ -35,6 +35,36 @@ def pip_install(requirements, *args, **kwargs):
     return None
 
 
+def installed(name):
+    """Whether a package of the Pyodide distribution is installed, all of it.
+
+    Not the same as whether Python finds it. The page installs such a package in two steps: its
+    files are unpacked, and then its libraries are loaded, one after another while the page goes
+    on. Python that runs in between finds the package (importlib.util.find_spec says it is there)
+    and cannot import it - and must not try: h5py's first extension module needs the HDF5 library,
+    which is not loaded yet, so loading it fails (``Dynamic linking error: undefined symbol
+    'H5P_CLS_DATASET_XFER_ID_g'``), and the half-loaded module stays registered as loaded. The
+    page then skips it when its turn comes, and every later import of the package fails
+    (``dynamic module does not define module export function (PyInit__errors)``) until the page
+    is opened again.
+
+    The page lists a package as loaded when the second step is done, which is what is asked here.
+    Code that is about to import a package the page may still be fetching - one asked for with
+    ensure_in_background - asks this first, and raises ModuleNotFoundError where the answer is no.
+    """
+    module = name.replace("-", "_").lower()
+    if importlib.util.find_spec(module) is None:
+        return False
+    try:
+        import pyodide_js
+    except ImportError:
+        return True   # not in a browser: nothing installs a package step by step
+    try:
+        return name in pyodide_js.loadedPackages.object_keys()
+    except Exception:
+        return True
+
+
 #: Packages the page has already been asked for, so that it is asked once.
 _requested = set()
 
