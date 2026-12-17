@@ -26,20 +26,22 @@ export function nextFrame(): Promise<void> {
 }
 
 /**
- * Wait until the views have drawn what they were asked to draw: until frames follow each other
- * quickly again. A view renders in an animation frame, and its first rendering of new data may take
- * seconds - the graphics driver builds the shaders of what is shown for the first time, a
+ * Wait until the views have drawn what they were asked to draw: until frames have followed each other
+ * quickly for a while. A view renders in an animation frame, and its first rendering of new data may
+ * take seconds - the graphics driver builds the shaders of what is shown for the first time, a
  * segmentation's surface is computed - during which the page draws nothing and answers nothing: the
- * frame after it is late. Not waited for in a page that is not shown (it gets no frames), nor for
- * longer than the limit.
+ * frame after it is late. That rendering may start some frames after it was asked for, hence the
+ * while (by the clock: screens differ in how many frames they show in it). Not waited for in a page
+ * that is not shown (it gets no frames), nor for longer than the limit.
  */
-export async function viewsDrawn(quietFrames = 5, limit = 60000) {
+export async function viewsDrawn(quietTime = 400, limit = 60000) {
   const start = performance.now();
   let last = start;
-  for (let quiet = 0; quiet < quietFrames && !document.hidden && performance.now() - start < limit;) {
+  let quietSince = start;
+  while (last - quietSince < quietTime && !document.hidden && last - start < limit) {
     await nextFrame();
     const now = performance.now();
-    quiet = now - last < 100 ? quiet + 1 : 0;
+    if (now - last >= 100) quietSince = now;
     last = now;
   }
 }
