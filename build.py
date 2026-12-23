@@ -77,6 +77,8 @@ def main():
 
     dist = os.path.abspath(args.dist)
     os.makedirs(dist, exist_ok=True)
+    # Keep the wheels directory host-owned: metadata is written there after the container exits.
+    os.makedirs(os.path.join(dist, "wheels"), exist_ok=True)
     if args.application and not args.extensions_dir:
         # Those of extensions/ here that it names, and its own (docs/extensions.md)
         args.extensions_dir = os.path.join(dist, "extension-descriptions")
