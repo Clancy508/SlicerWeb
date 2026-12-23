@@ -2,6 +2,8 @@
 // ActivityIndicator.vue, slicerweb/loading_progress.py): the download with the size that arrived,
 // the loading with the files of the scene that were read, and the first display of what was loaded;
 // the indicator goes away when it is done.
+// The display stays said until the views have drawn: a first rendering that the page cannot draw during
+// (the driver builds shaders, for seconds) is not left with nothing said.
 // Usage: node tests/load-progress.mjs [url]
 import { chromium } from "playwright-core";
 
@@ -16,10 +18,15 @@ const check = (name, ok, detail) => {
 };
 await page.addInitScript(() => {
   window.__steps = [];
+  window.__lateFrames = [];
   const look = () => {
     const el = document.querySelector("[data-name=activity]");
     const text = el ? el.innerText.replace(/\s+/g, " ").trim() : "";
     if (text !== (window.__steps[window.__steps.length - 1] ?? null)) window.__steps.push(text);
+    // the frames that were late (the page drew nothing for that long), and whether the indicator was up then
+    const now = performance.now();
+    if (window.__lastFrame && now - window.__lastFrame > 400 && window.__steps.some((s) => /^Loading/.test(s))) window.__lateFrames.push({ late: Math.round(now - window.__lastFrame), said: text });
+    window.__lastFrame = now;
     requestAnimationFrame(look);
   };
   requestAnimationFrame(look);
@@ -35,6 +42,11 @@ check("the download is shown with the size that arrived", steps.some((s) => /^Do
 check("then the loading", steps.some((s) => /^Loading CTChest…/.test(s)));
 check("then the first display of what was loaded", steps.some((s) => /^Displaying CTChest…/.test(s)));
 check("and it goes away when it is done", await page.evaluate(() => !document.querySelector("[data-name=activity]")));
+// (what follows the loading by a second or more is something else: a module at work, say)
+await page.waitForTimeout(1000);
+const late = await page.evaluate(() => window.__lateFrames);
+check("while the views first draw, the page says that it is displaying the data", late.every((f) => /^(Loading|Displaying) /.test(f.said)),
+  late.map((f) => `${f.late} ms: ${f.said || "nothing said"}`).join(" | ") || "no late frame");
 check("the data is loaded", (await page.evaluate(() => window.slicerWeb.bridge.evalPython(`str(len(slicer.util.getNodesByClass("vtkMRMLScalarVolumeNode")))`, "eval"))).includes("1"));
 
 // A scene (.mrb) loaded with the URL button of the Data panel: the files of the scene are counted as they are read

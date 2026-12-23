@@ -840,6 +840,12 @@ def run_scripted_module_test(moduleName):
     start = time.time()
     try:
         test.runTest()
+    except ModuleNotFoundError:
+        # Not a failure of the module: a package the test needs is not installed yet - h5py, when
+        # it saves a transform as .h5 before the page has fetched it. The page installs it and
+        # runs the test again (see slicerweb.packages); a package that cannot be installed comes
+        # back as this same error, which the page shows as the result of the test.
+        raise
     except Exception as e:
         logger.exception("Test of module %s failed", moduleName)
         return {"passed": False, "message": f"{type(e).__name__}: {e}", "traceback": traceback.format_exc(),

@@ -3,7 +3,7 @@ import { computed, inject, onBeforeUnmount, onMounted, provide, ref, useTemplate
 import type { SlicerRuntime } from "@/core/runtime";
 import { openNodeModule } from "./nodeModules";
 import { openModule, setSetting, store, type LayoutTreeNode, type LogEntry, type ModuleSummary } from "./store";
-import { reportGLToApplication } from "../core/glDiagnostics";
+import { reportGLToApplication, requireWebGL2 } from "../core/glDiagnostics";
 import ViewerHeader from "./components/ViewerHeader.vue";
 import SidePanel from "./components/SidePanel.vue";
 import ViewportGrid from "./components/ViewportGrid.vue";
@@ -363,6 +363,7 @@ onMounted(async () => {
   }
   runtime.onProgress((p) => (store.progress = p));
   try {
+    requireWebGL2();
     await runtime.start();
     const layout = await runtime.bridge.call<{ layout: number; description: LayoutTreeNode; maximized: string | null; available: Record<string, number> }>(
       "getLayoutDescription",

@@ -56,6 +56,8 @@ own and how that website and the application can talk to each other.
 Slicer's 3D view in a headset (a Meta Quest 3, for example) in VR or AR.
 [docs/debugging.md](docs/debugging.md) describes `?debug` in the address, which turns on more
 diagnostics, such as the XR log (`?debug=xr`).
+[docs/warp.md](docs/warp.md) describes how a module that computes with NVIDIA Warp runs on the GPU
+here: its kernels are translated to WebGPU compute shaders, with nothing changed in the module.
 
 ## How it fits together
 

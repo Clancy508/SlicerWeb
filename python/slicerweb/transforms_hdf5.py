@@ -44,12 +44,39 @@ GROUP = "TransformGroup"
 
 
 def available():
-    """Whether HDF5 files can be read and written here at all."""
+    """Whether HDF5 files can be read and written here at all, now."""
+    from . import packages
+
+    if not packages.installed("h5py"):
+        return False   # and not asked of Python either: see require_h5py
     try:
         import h5py  # noqa: F401
     except ImportError:
         return False
     return True
+
+
+def require_h5py():
+    """h5py, or the error that has the page install it and run the call again.
+
+    Whether it is there is asked of the page before it is asked of Python, because Python must not
+    try while the page is part way through installing it: the attempt fails, and h5py is then
+    broken for as long as the page is open (see slicerweb.packages.installed). What is raised
+    instead is what it amounts to - a package that is not there yet - which the page answers by
+    waiting for the installation it has begun and running the call again.
+
+    Before this, a writer that met h5py half installed raised an ImportError, which is not the
+    ModuleNotFoundError the page answers: the writer was taken to have failed, the next one was
+    Slicer's own, which has no HDF5, and what the user was told was that ITK cannot write the
+    file - true, and nothing to do with why.
+    """
+    from . import packages
+
+    if not packages.installed("h5py"):
+        raise ModuleNotFoundError("No module named 'h5py'", name="h5py")
+    import h5py
+
+    return h5py
 
 
 def _text(value):
@@ -201,7 +228,7 @@ def _reader_class():
 
             # Asked for before anything is caught: a package that is not there yet is installed by
             # the page, which then runs this again (see slicerweb.packages).
-            import h5py  # noqa: F401
+            require_h5py()
 
             filePath = properties.GetStringProperty("fileName")
             textPath = companion_text_path(filePath)
@@ -260,7 +287,7 @@ def _writer_class():
 
             # Asked for before anything is caught: a package that is not there yet is installed by
             # the page, which then runs this again (see slicerweb.packages).
-            import h5py  # noqa: F401
+            require_h5py()
 
             textPath = companion_text_path(filePath)
             try:

@@ -81,6 +81,23 @@ export function installGLDiagnostics() {
   (window as unknown as { slicerWebGLFailures: ShaderFailure[] }).slicerWebGLFailures = failures;
 }
 
+/**
+ * Fails with a message for the user if the browser gives the page no WebGL 2. VTK does not notice: it
+ * would draw with a context that is not there, which ends Python ("Pyodide has suffered a fatal error").
+ * A browser that has WebGL takes it away from pages after its GPU process has crashed a few times,
+ * until it is restarted.
+ */
+export function requireWebGL2() {
+  const gl = document.createElement("canvas").getContext("webgl2");
+  if (!gl) {
+    throw new Error("3D graphics (WebGL 2) is not available in this browser, and 3D Slicer needs it to show its views.\n\n"
+      + "Restart the browser (close all of its windows): it may have turned 3D graphics off after a problem with the graphics "
+      + "driver. If that does not help, check that hardware acceleration (graphics acceleration) is turned on in the "
+      + "browser's settings, and that the browser and the graphics driver are up to date.");
+  }
+  gl.getExtension("WEBGL_lose_context")?.loseContext(); // given back now: a page may have only so many
+}
+
 /** Send failures to the application log as well, and record what this device renders with. */
 export function reportGLToApplication(bridge: SlicerBridge) {
   reportTo = bridge;
